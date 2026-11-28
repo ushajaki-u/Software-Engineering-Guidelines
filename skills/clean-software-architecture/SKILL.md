@@ -1,76 +1,92 @@
 ---
 name: clean-software-architecture
-description: Enforce production-grade software engineering standards across all code generation, refactoring, and review tasks. Mandates modular separation of concerns, SOLID/DRY principles, strict input/output validation, resilience with zero-hardcoding and toggleable structured logging, separate unit and integration test files, surgical diff hygiene, high-level docstrings, and zero-secret open-source security.
+description: Enforce production-grade software engineering standards across all code generation, refactoring, and review tasks, calibrated to a declared rigor level (POC vs. Production). An always-on core (zero-secret security, separation of concerns, surgical diffs, docstrings, a smoke test) applies to every task; a production tier adds strict input/output validation, resilience with zero-hardcoding and toggleable structured logging, separated unit/integration tests, and SOLID/DRY layering. Surfaces trade-offs to the human instead of silently over- or under-applying.
 ---
 
 # Clean Software Architecture & Production Hygiene
 
-All generated or modified code—whether written by a human or an LLM—is production software and must adhere to these eight foundational engineering pillars.
+All generated or modified code—human- or LLM-written—is software you must be able to trust. Apply these standards at a **calibrated rigor level**: never as blind ceremony, and never skipped entirely.
 
-## 1. Modularity & Separation of Concerns (SoC)
+## Rigor Mode (decide first)
 
-* **Decouple I/O from Business Logic:** Never mix network requests, database queries, CLI argument parsing, or filesystem reads/writes inside core calculation, transformation, or domain logic functions.
-* **Single Responsibility per Module:** Keep modules cohesive and focused on one clear domain boundary. Split monolithic scripts into logical layers (e.g., `src/<package>/io/`, `src/<package>/core/`, `src/<package>/models/`, `src/<package>/cli/`).
-* **Explicit Interfaces (Independent Yet Composable):** Modules must be independently testable without hidden global state, while composing cleanly through typed contracts (`dataclasses`, `TypedDict`, or `Pydantic` models) rather than untyped, deeply nested dictionaries.
-* **Zero Test Code in Production Files:** Never place `pytest` test functions, mock fixtures, or ad-hoc `if __name__ == "__main__":` test harnesses inside production source modules (`src/`). Production code must never import from `tests/`.
+Every coding task runs in one of two modes. **The Always-On Core applies in both.** The Production Tier is added based on the mode.
 
-## 2. SOLID & DRY Principles
+* **POC / Quick (default):** Exploratory scripts, demos, one-off analysis, spikes. Apply the Always-On Core only — fast, but never sloppy on secrets or structure.
+* **Production:** Code that is shared, long-lived, scheduled, user-facing, or safety-critical. Apply the Core **plus** the full Production Tier.
+* **Choosing:** Default to POC/Quick. Escalate to Production when the human says "harden / productionize / ship," or when the code is shared or safety-critical. **If the mode is ambiguous, ask the human — do not guess.**
+* **Announce the active mode** at the start of any coding task (e.g., "POC mode — core only"), so the human can override in one word.
+* **Surface trade-offs, don't silently decide:** When a rule would add disproportionate effort, or a judgment call appears (hardcode vs. config, `dataclass` vs. `Pydantic`, skip vs. write a test), state the trade-off and ask — never silently over-engineer *or* silently cut the corner.
 
-* **Single Responsibility & Open/Closed:** Design functions and classes so each has one reason to change and can be extended via composition or interfaces without rewriting existing core logic.
-* **Dependency Inversion:** Inject external clients, file paths, clocks, and configuration dependencies as parameters rather than hardcoding global singletons inside business logic.
-* **Don't Repeat Yourself (DRY):** Extract duplicated validation, formatting, or transformation logic into well-named helper functions once a pattern appears more than twice—without over-abstracting premature edge cases.
+---
 
-## 3. Strict Input & Output Validation (Fail-Fast Contracts)
+## Always-On Core (both modes — cheap, non-negotiable)
 
-* **Validate All Function & Module Inputs:** Never assume incoming parameters, environment variables, API payloads, or CLI arguments are well-formed. Explicitly check types, non-empty values, numeric bounds, required keys, and allowed enums at the entry boundary, raising clear, descriptive exceptions (`ValueError`, `TypeError`, or custom domain errors) immediately.
-* **Validate File & Artifact Ingestion:** Before processing an input file, verify that the path exists, is a regular file, is non-empty, and conforms to the expected schema/encoding/extension.
-* **Validate Outputs Before Returning or Persisting:** Assert invariants on computed results before returning them to callers, and verify written output files (existence, non-zero byte size, valid schema/serialization) before reporting success.
-* **Zero Silent NaNs or Corrupted State:** Explicitly guard against `None`, `NaN`, `inf`, empty collections, and divide-by-zero conditions so invalid state never propagates silently downstream.
+Inexpensive and never skipped, even for a throwaway POC.
 
-## 4. Resilience, Zero-Hardcoding & Toggleable Observability
+* **Zero secrets.** Never hardcode API keys, tokens, passwords, or internal URLs/hostnames in source, tests, or default arguments. Load them only from environment variables (`os.environ` / a `.gitignore`d `.env`) and document the names in `.env.example`.
+* **Safe execution.** Never `eval()`, `exec()`, `pickle.loads()` untrusted data, or `subprocess(..., shell=True)`. Prefer `json`, `yaml.safe_load`, `safetensors`, and parameterized argument lists.
+* **Separate I/O from logic.** Do not mix network calls, DB queries, CLI parsing, or filesystem reads/writes inside core calculation/transformation functions. Pass parsed data in, return structured results out — this is what later makes testing cheap.
+* **Intentional, toggleable output.** Use leveled output that can be turned up or down, not scattered debug noise. A `print()` gated behind a `--verbose` flag counts; the `logging` module is preferred because its level is runtime-controllable (see *Logging*).
+* **A top docstring + type hints on public signatures.** One concise docstring (what / inputs-outputs / why) per module and public function, plus type annotations on public parameters and returns. Cheap and self-documenting.
+* **One happy-path smoke test.** Even a POC ships with at least one test proving the main path runs and returns the expected shape — so "it works" is verified, not assumed.
+* **Surgical diffs on existing files.** Change only the lines required; never reformat, reorder imports, or touch whitespace outside the edited scope (protects `git blame` and OTA binary deltas). Present a minimal unified diff, not a full-file rewrite, unless a rewrite is requested. Match the repo's existing conventions.
+* **DRY when it repeats.** Extract a duplicated rule/helper into one authoritative function once the pattern appears a third time — without over-abstracting one-offs.
 
-* **Zero Hardcoding & Centralized Configuration:** Never hardcode file paths, URLs, ports, thresholds, batch sizes, retry counts, timeouts, or magic numbers inside functions. All tunable parameters and environment-specific settings must live in typed configuration objects (`dataclasses` / `Pydantic`), config files, or environment variables with documented defaults.
-* **No Bare `except:` or Silent Swallowing:** Never catch generic `Exception` without either re-raising with context (`raise DomainError(...) from exc`) or logging structured diagnostic details. Never silently ignore failures with `pass`.
-* **Mandatory Timeouts & Bounded Retries:** Every external network call, subprocess, or lock acquisition must define an explicit, configurable timeout and bounded retry/backoff policy so a hung dependency cannot stall the application indefinitely.
-* **Toggleable Structured Logging & Execution Tracing:** Never use raw `print()` statements for operational tracking in library or production modules. Use standard structured logging (`logger = logging.getLogger(__name__)`) with severity levels (`DEBUG`, `INFO`, `WARNING`, `ERROR`) that can be turned on, off, or adjusted at runtime via CLI flags (e.g., `--verbose` / `--quiet` / `--log-level`) or environment variables (`LOG_LEVEL`). Log major execution milestones, stage transitions, and external commands invoked (with secrets redacted) so operators always know where the program is in its lifecycle.
+---
 
-## 5. Surgical Diff Hygiene
+## Production Tier (adds on top of the Core)
 
-* **Minimal Deltas Only:** When modifying existing files, change only the exact lines required to implement the fix or feature. Never rewrite an entire file when a targeted edit suffices.
-* **Preserve `git blame` & Binary Deltas:** Do not reformat untouched lines, reorder unrelated imports, or alter whitespace/quotes outside the modified scope. Clean, minimal diffs protect `git blame` history and minimize over-the-air (OTA) binary patch sizes.
-* **Respect Existing Conventions:** Match the repository's existing naming style, type-annotation conventions, and architectural patterns unless explicitly asked to refactor.
+Applied when the code is shared, long-lived, scheduled, user-facing, or safety-critical.
 
-## 6. High-Level Documentation & Type Clarity
+### Strict Input & Output Validation (fail-fast contracts)
+* Validate all inputs at the entry boundary — types, non-empty, numeric bounds, required keys, allowed enums — raising clear exceptions (`ValueError`, `TypeError`, domain errors) immediately.
+* Before ingesting a file, verify it exists, is a regular non-empty file, and matches the expected schema/encoding/extension.
+* Assert invariants on outputs before returning or persisting; verify written files (exist, non-zero, valid schema) before reporting success.
+* Guard against silent `None` / `NaN` / `inf` / empty-collection / divide-by-zero so invalid state never propagates downstream.
 
-* **Purpose-Driven Docstrings:** Every public module, class, and function must include a concise docstring explaining **what** it does, its **inputs/outputs** (including raised validation exceptions), and **why** any non-obvious design decision exists.
-* **Explicit Type Annotations:** Annotate all function signatures (parameters and return types) using standard typing syntax so contracts are self-documenting and statically verifiable.
-* **No Line-by-Line Noise:** Avoid redundant inline comments that merely restate obvious syntax; reserve inline comments for complex invariants, edge cases, or domain rules.
+### Resilience, Zero-Hardcoding & Observability
+* **No magic values in functions.** Paths, URLs, ports, thresholds, batch sizes, retries, and timeouts live in typed config (`dataclass` / `Pydantic`), config files, or env vars with documented defaults.
+* **No bare `except:` / silent swallowing.** Re-raise with context (`raise DomainError(...) from exc`) or log structured diagnostics; never `pass` a failure.
+* **Mandatory timeouts + bounded retries** on every network call, subprocess, or lock — a hung dependency must not stall the app.
+* **Structured, runtime-toggleable logging** (`logging.getLogger(__name__)`; levels via `--log-level` / `LOG_LEVEL`). Log milestones, stage transitions, and external commands invoked — secrets redacted.
 
-## 7. Strictly Separated Unit & Integration Tests (`pytest`)
+### Modular Layering & SOLID/DRY
+* Split into cohesive layers (`src/<pkg>/io/`, `core/`, `models/`, `cli/`) connected by typed contracts (`dataclasses` / `TypedDict` / `Pydantic`), not deeply nested untyped dicts.
+* Apply SOLID: one reason to change (SRP); extend via composition/strategies rather than rewrites (OCP); honor base contracts (LSP); small client-specific interfaces (ISP); inject dependencies — clients, paths, clocks, configs — into logic (DIP).
 
-* **Dedicated Test Files Only:** Every test suite must live in its own dedicated file—never appended to a production module.
-  * **Unit Tests (`tests/unit/test_<module>.py`):** Test a single module or function in complete isolation with all external I/O, network calls, clocks, and databases mocked or injected via `tmp_path`. Must run offline in milliseconds.
-  * **Integration Tests (`tests/integration/test_<workflow>.py`):** Test real end-to-end interactions across module boundaries, filesystem pipelines, or external services in separate files so slow/external suites can be run independently (`pytest tests/unit` vs. `pytest tests/integration`).
-* **One-Way Dependency Direction:** Test files import and exercise production modules; production modules remain 100% independent of test files.
-* **Cover Boundaries & Validation Failures:** Every test file must cover the happy path, boundary conditions (empty inputs, `None`, min/max limits), and explicitly assert (`pytest.raises`) that invalid inputs or corrupted outputs raise the expected validation exceptions.
+### Separated Unit & Integration Tests (`pytest`)
+* **Unit** (`tests/unit/test_<module>.py`): one module in isolation, all I/O mocked or `tmp_path`-injected, runs offline in milliseconds.
+* **Integration** (`tests/integration/test_<workflow>.py`): real end-to-end interactions in their own files so slow suites run independently.
+* One-way dependency: tests import production; production never imports tests; no test code lives in `src/`.
+* Cover the happy path, boundaries (empty / `None` / min-max), and assert (`pytest.raises`) that invalid inputs/outputs raise the expected exceptions.
 
-## 8. Zero-Secret Open-Source Security
+### Full Documentation & Hardened Security
+* Docstrings on every public module/class/function including raised exceptions; reserve inline comments for non-obvious invariants only.
+* Redact `Authorization` headers, tokens, and PII from logs, tracebacks, and code-record archives.
+* Loading third-party models/artifacts (Hugging Face, NVIDIA NIM, weights): set `trust_remote_code=False`, prefer `safetensors` over `pickle`/`.bin`, pin exact package versions and model revisions, and enforce TLS (`verify=True`) with explicit timeouts.
 
-* **Environment-Only Credentials:** Never hardcode API keys, tokens, passwords, private URLs, or internal hostnames in source code, tests, or default arguments. Load all secrets exclusively via environment variables (`os.environ` / `.env` excluded by `.gitignore`) and document required variable names in `.env.example`.
-* **Sanitized Logging & Error Messages:** Never print, log, or include raw secrets, tokens, or sensitive payloads in exception strings or stack traces.
-* **Safe Serialization & Subprocess Execution:** Never use `eval()`, `exec()`, `pickle.loads()` on untrusted data, or `subprocess(..., shell=True)`. Prefer safe formats (`json`, `safetensors`, `yaml.safe_load`) and parameterized argument lists.
+---
+
+## Logging (clarification)
+
+"Logging" means **intentional, leveled, runtime-toggleable** output — it does *not* require a log file and does *not* ban `print()`. In POC/Quick mode a `print()` behind a verbosity flag is fine. In Production mode, use the `logging` module so levels change without editing code. Either way: no raw, un-toggleable debug noise, and never log secrets.
+
+---
 
 ## Pre-Completion Checklist
 
-Before finalizing any code response or pull request, verify:
+**Every task (Core):**
+1. Zero secrets/tokens/unsafe deserializers anywhere; credentials from env only.
+2. I/O is separated from core logic.
+3. Top docstring + type hints on public signatures.
+4. At least one happy-path test.
+5. Diff is minimal, with zero unrelated formatting churn.
+6. Any trade-off or corner-cut was surfaced to the human, not decided silently.
 
-1. Are production source files, unit test files (`tests/unit/`), and integration test files (`tests/integration/`) strictly separated into distinct files?
-2. Are business logic and I/O cleanly decoupled with one-way dependencies?
-3. Are all function/file **inputs** validated at entry and **outputs** verified before return/write?
-4. Are zero values hardcoded—with all paths, thresholds, and timeouts externalized into typed configuration?
-5. Do external calls define explicit timeouts and specific exception handling (no bare `except:` or silent swallowing)?
-6. Is structured, runtime-toggleable logging (`logging` levels via CLI/env) used to trace execution stages and external commands instead of `print()`?
-7. Is the diff strictly minimal with zero unrelated formatting churn?
-8. Do all public functions have type hints and clear docstrings?
-9. Do companion `pytest` files cover happy paths, boundary edge cases, and `pytest.raises` validation failures?
-10. Are zero secrets, tokens, or unsafe deserializers present anywhere in the code?
+**Production mode adds:**
+7. All inputs validated at entry; outputs verified before return/write.
+8. Zero hardcoded paths/thresholds/timeouts — externalized into typed config.
+9. External calls have explicit timeouts + bounded retries; no bare `except:`.
+10. Runtime-toggleable structured logging traces stages and external commands.
+11. `tests/unit/` and `tests/integration/` separated; boundary + `pytest.raises` cases covered.
+12. Every public function has a docstring + type hints; model/artifact loading is pinned and safe.
