@@ -19,10 +19,30 @@ Production-grade engineering hygiene, applied at a **calibrated rigor level** so
 
 → [`skills/clean-software-architecture/SKILL.md`](skills/clean-software-architecture/SKILL.md)
 
-### 🔜 Planned
-- **`testing`** — test strategy, coverage, and quality standards
+### 🚧 `system-testing-and-qa` — available (work in progress)
+Calibrated multi-layer test architecture (unit / integration / system-HIL / AI evals), fault injection, quantitative budgets, and PRD→Jira→Code→Test traceability — **tiered POC vs. Production** so quick work stays fast and real systems get full V-model coverage.
+
+→ [`skills/system-testing-and-qa/SKILL.md`](skills/system-testing-and-qa/SKILL.md)
+
+### 🚧 `ux-design-principles` — early draft
+The Laws of UX (Common Region, Hick's, Fitts's, Jakob's, Miller's) with concrete implementation specs. Trade-off arbitration between laws and framework-applicability notes still to come.
+
+→ [`skills/ux-design-principles/SKILL.md`](skills/ux-design-principles/SKILL.md)
+
+## Templates
+
+### 🚧 System Requirements Spec (SyRS) — early draft
+A V-model engineering requirements template: atomic traceable `REQ-*` requirements, system states, NFRs, and AI safety guardrails. *Not* a product PRD — a product-facing PRD template is planned separately.
+
+→ [`templates/SYSTEM-REQUIREMENTS-TEMPLATE.md`](templates/SYSTEM-REQUIREMENTS-TEMPLATE.md)
+
+## Roadmap
+
+- **Product PRD template** — user → problem → outcome → metric → scope (the PM-facing counterpart to the SyRS above)
 - **`project-management`** — delivery, planning, and execution standards
 - **`product-management`** — product discovery, scoping, and roadmap standards
+
+> ⚠️ Several skills and templates here are **early drafts / work in progress** — check the status line at the top of each file.
 
 ## Using a skill
 
